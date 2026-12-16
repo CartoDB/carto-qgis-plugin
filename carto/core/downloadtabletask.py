@@ -15,7 +15,6 @@ from carto.core.logging import (
 
 from carto.core.utils import (
     quote_for_provider,
-    download_file,
 )
 
 from carto.core.api import (
@@ -49,46 +48,7 @@ class DownloadTableTask(QgsTask):
         self.layer = None
 
     def run(self):
-        if self.table.schema.database.connection.provider_type == "bigquery":
-            return self._download_using_sql()
-            # self._download_bigquery()
-        else:
-            return self._download_using_sql()
-
-    def _download_bigquery(self):
-        try:
-            fqn = f"{self.table.schema.database.databaseid}.{self.table.schema.schemaid}.{self.table.tableid}"
-            quoted_fqn = quote_for_provider(
-                fqn, self.table.schema.database.connection.provider_type
-            )
-            query = f"(SELECT * FROM {quoted_fqn} WHERE {self.where}"  # nosec B608
-            ret = CARTO_API.execute_query(
-                self.table.schema.database.connection.name,
-                f"CALL cartobq.us.EXPORT_WITH_GDAL('''{query}''','GPKG',NULL,'{self.table.tableid}');",
-            )
-            url = ret["rows"][0]["result"]
-            geopackage_file = self._filepath()
-            os.makedirs(os.path.dirname(geopackage_file), exist_ok=True)
-            download_file(url, geopackage_file)
-
-            gpkglayer = QgsVectorLayer(geopackage_file, self.name, "ogr")
-            gpkglayer.setCrs(QgsCoordinateReferenceSystem("EPSG:4326"))
-
-            layer_metadata = {
-                "pk": self.table.pk(),
-                "columns": self.table.columns(),
-                "geom_column": self.table.geom_column(),
-                "can_write": self.table.schema.can_write(),
-                "schema_changed": False,
-                "provider_type": self.table.schema.database.connection.provider_type,
-            }
-            save_layer_metadata(gpkglayer, layer_metadata)
-            self.layer = gpkglayer
-            return True
-        except Exception:
-            self.exception = traceback.format_exc()
-            error(self.exception)
-            return False
+        return self._download_using_sql()
 
     def _download_using_sql(self):
         try:
